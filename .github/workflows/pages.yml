@@ -1,0 +1,136 @@
+name: Build and publish BONet site
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout BONet
+        uses: actions/checkout@v6
+        with:
+          repository: bonetlabs/bonet
+          ref: main
+          path: bonet
+
+      - name: Install Doxygen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y doxygen
+
+      - name: Build Doxygen docs
+        working-directory: bonet
+        run: doxygen docs/Doxyfile
+
+      - name: Build static site
+        run: |
+          mkdir -p site/docs
+          cp -a bonet/docs/doxygen/html/. site/docs/
+          touch site/.nojekyll
+
+          cat > site/index.html <<'EOF'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>BONet</title>
+            <meta name="description" content="Verifier-friendly packet parsing and rewriting for eBPF.">
+            <style>
+              body {
+                margin: 0;
+                font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                background: #0f172a;
+                color: #e5e7eb;
+              }
+              main {
+                max-width: 900px;
+                margin: 0 auto;
+                padding: 96px 24px;
+              }
+              h1 {
+                font-size: clamp(3rem, 8vw, 6rem);
+                line-height: 1;
+                margin: 0 0 24px;
+              }
+              p {
+                font-size: 1.25rem;
+                line-height: 1.7;
+                color: #cbd5e1;
+                max-width: 760px;
+              }
+              .actions {
+                margin-top: 36px;
+                display: flex;
+                gap: 16px;
+                flex-wrap: wrap;
+              }
+              .button {
+                display: inline-block;
+                padding: 14px 20px;
+                border-radius: 12px;
+                background: #38bdf8;
+                color: #082f49;
+                text-decoration: none;
+                font-weight: 700;
+              }
+              .secondary {
+                background: transparent;
+                color: #e5e7eb;
+                border: 1px solid #475569;
+              }
+            </style>
+          </head>
+          <body>
+            <main>
+              <h1>BONet</h1>
+              <p>
+                Header-only, verifier-friendly packet parsing and rewriting for eBPF
+                data paths, with typed packet views for XDP and TC.
+              </p>
+              <p>
+                Use BONet to avoid raw pointer arithmetic, manual bounds checks,
+                byte-order boilerplate, and hand-written checksum updates.
+              </p>
+              <div class="actions">
+                <a class="button" href="/docs/">Read the docs</a>
+                <a class="button secondary" href="https://github.com/bonetlabs/bonet">GitHub repository</a>
+              </div>
+            </main>
+          </body>
+          </html>
+          EOF
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
